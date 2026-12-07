@@ -1,54 +1,49 @@
 import sys
 import json
 import asyncio
+from urllib.parse import urlsplit
+
 from app.utils.task_utils import add_done_task, add_running_task
 from app.conf.bailian_mcp_config import mcp_config
-from agents.mcp import MCPServerSse
+from agents.mcp import MCPServerSse, MCPServerStreamableHttp
 from app.core.logger import logger
 
 async def mcp_call(query):
     """
     异步调用百炼MCP搜索服务的核心函数。
     
-    该函数负责初始化MCP客户端，建立SSE连接，调用远程工具，并返回原始结果。
+    该函数负责初始化MCP客户端，建立连接，调用远程工具，并返回原始结果。
     
-    :param query: 搜索查询词（通常是经过改写后的精准Query）
-    :return: MCP返回的原始结果对象 (包含 content, isError 等字段)
+    :param query: 要发送给百炼的搜索文本。上游通常传入改写后的问题。
+    :return: 百炼返回的 CallToolResult，其中 content 是响应内容，isError 标记工具执行错误。
+        缺少 API Key 或捕获到连接、调用异常时返回 None。
     """
-    
-    # ==================================================================================
-    # 初始化百炼MCP SSE客户端
-    # ----------------------------------------------------------------------------------
-    # MCPServerSse 是一个基于 SSE (Server-Sent Events) 协议的 MCP 客户端实现。
-    # 它的作用是连接到阿里云百炼提供的 MCP 服务端点，从而让我们可以像调用本地函数一样调用远程工具。
-    #
-    # 参数解释：
-    # name: 客户端名称，用于日志标识，方便调试。
-    # params: 连接配置字典
-    #   - url: MCP 服务的 SSE 接口地址 (例如: .../mcps/WebSearch/sse)
-    #   - headers: HTTP 请求头，必须包含 Authorization 字段传入 API Key 进行鉴权。
-    #   - timeout: 连接建立和整体请求的超时时间。
-    #   - sse_read_timeout: 读取 SSE 事件流的超时时间，防止流中断导致挂起。
-    # ==================================================================================
-    search_mcp = MCPServerSse(
-        name="search_mcp",
+    if not mcp_config.api_key:
+        logger.warning("[MCP] 未配置 DASHSCOPE_API_KEY，跳过联网搜索")
+        return None
+
+    # 只检查 URL 路径末尾。百炼 /mcp 端点使用 Streamable HTTP，旧 /sse 端点用 SSE。
+    endpoint_path = urlsplit(mcp_config.mcp_base_url or "").path.rstrip("/")
+    server_class = MCPServerStreamableHttp if endpoint_path.endswith("/mcp") else MCPServerSse
+    search_mcp = server_class(
+        name="search_mcp",  # 本地客户端名称，便于识别日志中的连接。
         params={
-            "url": mcp_config.mcp_base_url,
-            "headers": {"Authorization": mcp_config.api_key},
-            "timeout": 300,
-            "sse_read_timeout": 300
+            "url": mcp_config.mcp_base_url,  # 来自 MCP_DASHSCOPE_BASE_URL。
+            # DASHSCOPE_API_KEY 填原始密钥，这里拼成百炼要求的 Bearer 鉴权头。
+            "headers": {"Authorization": f"Bearer {mcp_config.api_key}"},
+            "timeout": 300,  # HTTP 请求超时，单位为秒。
+            "sse_read_timeout": 300  # 读取 SSE 事件流的等待超时，单位为秒。
         }
     )
 
     try:
         logger.info(f"[MCP] 正在连接百炼 WebSearch 服务: {mcp_config.mcp_base_url}")
-        # 建立与MCP服务的SSE连接（异步方法，需await）
+        # 连接服务并初始化 MCP 会话，随后才能调用远程工具。
         await search_mcp.connect()
         
         logger.info(f"[MCP] 连接成功，正在调用工具 'bailian_web_search' 查询: {query}")
-        # 调用百炼MCP的搜索工具（核心步骤）
-        # tool_name: "bailian_web_search" 是百炼官方定义的工具名称
-        # arguments: 工具所需的参数，这里需要 "query" (查询词) 和 "count" (返回数量)
+        # tool_name 对应百炼注册的搜索工具。query 是搜索文本，count 是请求返回的条数。
+        # 这里请求 5 条。实际返回数量取决于百炼找到的结果。
         result = await search_mcp.call_tool(
             tool_name="bailian_web_search", 
             arguments={"query": query, "count": 5}
@@ -71,12 +66,16 @@ def node_web_search_mcp(state):
     
     该节点会调用 mcp_call 异步函数获取搜索结果，并将其解析为结构化数据存储到 state 中。
     
-    :param state: LangGraph的全局状态对象，包含 session_id, rewritten_query 等信息
-    :return: 字典，包含结构化的搜索结果 web_search_docs，供后续节点使用
+    :param state: LangGraph 工作流状态。搜索节点读取以下字段。
+        session_id 用于在应用内跟踪当前会话的搜索进度，调用方须传入。
+        rewritten_query 是优先使用的改写问题，缺少或为空时使用 original_query。
+        is_stream 为 True 时向前端推送任务开始和完成进度。
+    :return: 供后续节点合并的状态字段。web_search_docs 中每条结果包含 title、url 和 snippet。
+        没有有效搜索结果时返回空字典。
     """
     logger.info("---node_web_search_mcp 开始处理---")
     
-    # 1. 标记任务开始
+    # 1. 按会话 ID 记录任务进度，当前函数名用作节点标识。
     add_running_task(state["session_id"], sys._getframe().f_code.co_name, state.get("is_stream"))
 
     # 2. 获取查询词
@@ -90,15 +89,14 @@ def node_web_search_mcp(state):
     # 3. 执行搜索
     if query:
         try:
-            # 同步-异步桥接：通过asyncio.run()执行异步的mcp_call函数
+            # LangGraph 调用的是同步节点，用 asyncio.run 等待异步 MCP 调用完成。
             logger.info(f"启动异步 MCP 调用，Query: {query}")
             
             # ======================================================================
             # MCP 返回结果格式解析说明
             # ----------------------------------------------------------------------
-            # result 是一个 CallToolResult 对象 (定义在 agents.mcp.types 中)
-            # result.content 是一个 TextContent 对象的列表，通常只有一项
-            # result.content[0].text 是一个 JSON 字符串，包含实际的搜索结果
+            # CallToolResult 定义在 mcp.types。工具响应由 content 中的内容块组成。
+            # 此处按百炼 WebSearch 的格式读取第一个文本块，其中是包含 pages 的 JSON 字符串。
             #
             # 示例数据结构：
             # result.content[0].text = """
@@ -118,8 +116,7 @@ def node_web_search_mcp(state):
             
             # 4. 解析结果
             if result and not result.isError and result.content:
-                # 解析MCP原始结果：提取文本内容并转为JSON对象
-                # result.content 通常是一个列表，第一项包含文本结果
+                # 先取出工具的原始文本，再把 JSON 解码成字典。
                 raw_text = result.content[0].text
                 try:
                     data = json.loads(raw_text)
@@ -133,7 +130,7 @@ def node_web_search_mcp(state):
                         url = (item.get("url") or "").strip()
                         title = (item.get("title") or "").strip()
                         
-                        # 过滤无核心摘要的结果
+                        # 搜索摘要会供后续重排节点使用，跳过没有摘要的网页。
                         if not snippet:
                             continue
                             
@@ -166,15 +163,16 @@ def node_web_search_mcp(state):
 
 
 if __name__ == '__main__':
-    # 测试代码：单独运行该文件时，验证MCP搜索功能是否正常
+    # 在项目根目录运行 python -m app.query_process.agent.nodes.node_web_search_mcp。
+    # 自测会实际调用百炼。修改 rewritten_query 可以测试不同的搜索文本。
     print("\n" + "="*50)
     print(">>> 启动 node_web_search_mcp 本地测试")
     print("="*50)
     
     test_state = {
-        "session_id": "test_mcp_session",
+        "session_id": "test_mcp_session",  # 本地测试编号，用于记录节点开始和完成。
         "rewritten_query": "HAK 180 在出厂默认状态下，若想在纸张上只把烫金膜转印到顶部 50 mm–170 mm 的局部区域，应在操作面板上如何设置",
-        "is_stream": False
+        "is_stream": False  # 自测只在终端输出结果。
     }
 
     try:
