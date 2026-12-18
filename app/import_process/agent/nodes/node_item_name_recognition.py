@@ -293,8 +293,9 @@ def step_6_save_to_milvus(state: ImportGraphState, file_title: str, item_name: s
 
     # 配置缺失校验：任一配置为空则跳过Milvus存储，记录警告
     if not all([milvus_uri, collection_name]):
-        logger.warning("Milvus配置缺失（MILVUS_URL/ITEM_NAME_COLLECTION），跳过数据保存")
-        return
+        raise ValueError("缺少 MILVUS_URL 或 ITEM_NAME_COLLECTION")
+    if not (item_name or "").strip() or dense_vector is None or sparse_vector is None:
+        raise ValueError("商品名称或向量无效，终止入库")
 
     logger.info(f"开始执行步骤6：将商品名称[{item_name}]保存到Milvus集合[{collection_name}]")
 
@@ -302,10 +303,8 @@ def step_6_save_to_milvus(state: ImportGraphState, file_title: str, item_name: s
         # 获取Milvus单例客户端，连接失败则直接返回
         client = get_milvus_client()
         if not client:
-            logger.error("无法获取Milvus客户端（连接失败），跳过数据保存")
-            return
+            raise ConnectionError("无法连接 Milvus")
 
-        # 集合初始化：不存在则创建（定义Schema+索引），存在则直接使用
         if not client.has_collection(collection_name=collection_name):
             logger.info(f"Milvus集合[{collection_name}]不存在，开始创建Schema和索引")
             # 创建集合Schema：自增主键+动态字段，适配灵活的数据存储
@@ -379,11 +378,7 @@ def step_6_save_to_milvus(state: ImportGraphState, file_title: str, item_name: s
             # 商品名称转义，防止特殊字符导致过滤表达式解析失败
             safe_item_name = escape_milvus_string(clean_item_name)
             filter_expr = f'item_name=="{safe_item_name}"'
-            # 执行删除操作
-            client.delete(collection_name=collection_name, filter=filter_expr)
-            logger.info(f"Milvus幂等性处理完成，已删除集合中[{clean_item_name}]的历史数据")
 
-        # 构造插入Milvus的数据：基础字段+非空向量字段
         data = {
             "file_title": file_title,
             "item_name": item_name
@@ -396,7 +391,11 @@ def step_6_save_to_milvus(state: ImportGraphState, file_title: str, item_name: s
             data["sparse_vector"] = normalize_sparse_vector(sparse_vector)
 
         # 插入数据：列表格式支持批量插入，单条数据保持格式统一
-        client.insert(collection_name=collection_name, data=[data])
+        result = client.insert(collection_name=collection_name, data=[data])
+        if result.get("insert_count") != 1 or len(result.get("ids", [])) != 1:
+            raise RuntimeError("商品名称写入数量异常")
+        client.delete(collection_name=collection_name,
+                      filter=f'{filter_expr} and pk != {int(result["ids"][0])}')
         # 插入后强制加载集合，确保数据立即可查、Attu可视化界面可见
         client.load_collection(collection_name=collection_name)
 
@@ -404,9 +403,9 @@ def step_6_save_to_milvus(state: ImportGraphState, file_title: str, item_name: s
         state["item_name"] = item_name
         logger.info(f"步骤6：商品名称[{item_name}]成功存入Milvus集合[{collection_name}]，数据：{list(data.keys())}")
 
-    # 捕获所有Milvus操作异常：连接中断、入库失败、索引错误等，不中断主流程
-    except Exception as e:
-        logger.error(f"步骤6：数据存入Milvus失败，原因：{str(e)}", exc_info=True)
+    except Exception:
+        logger.exception("商品名称入库失败")
+        raise
 
 def node_item_name_recognition(state: ImportGraphState) -> ImportGraphState:
     """
@@ -461,12 +460,9 @@ def node_item_name_recognition(state: ImportGraphState) -> ImportGraphState:
         logger.info(f">>> 核心节点执行完成：【商品名称识别】{node_name}，识别结果：{item_name}，已存入Milvus")
 
     except Exception as e:
-        # 全局异常捕获：保证节点执行失败不崩溃整个流程，记录详细错误日志便于排查
-        logger.error(f">>> 核心节点执行失败：【商品名称识别】{node_name}，错误信息：{str(e)}", exc_info=True)
-        # 可选：失败时设置默认值或标记状态
-        state["item_name"] = "未知商品"
+        logger.exception("商品名称识别失败")
+        raise
 
-    # 返回更新后的状态（供下游节点使用）
     return state
 
 # ===================== 本地测试方法（直接运行调试，无需启动LangGraph） =====================

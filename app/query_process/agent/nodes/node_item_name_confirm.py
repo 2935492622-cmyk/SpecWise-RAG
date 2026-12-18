@@ -45,7 +45,7 @@ def step_3_extract_info(query: str, history: List[Dict]) -> Dict:
         logger.debug(f"Step 3: 提示词加载成功，Prompt长度: {len(prompt)}")
     except Exception as e:
         logger.error(f"Step 3: 加载提示词失败: {e}")
-        return {"item_names": [], "rewritten_query": query}
+        raise
 
     messages = [
         SystemMessage(content="你是一个专业的客服助手，擅长理解用户意图和提取关键信息。"),
@@ -75,7 +75,7 @@ def step_3_extract_info(query: str, history: List[Dict]) -> Dict:
 
     except Exception as e:
         logger.error(f"Step 3: LLM 提取或解析失败: {e}")
-        return {"item_names": [], "rewritten_query": query}
+        raise
 
 
 def step_4_vectorize_and_query(item_names: List[str]) -> List[Dict]:
@@ -283,17 +283,7 @@ def step_7_write_history(state: Dict, session_id: str, history: List[Dict], rewr
     logger.info("Step 7: 写入会话历史")
     
     # 如果有助手回答（分支 B/C），写入助手消息
-    if state.get("answer"):
-        logger.info("Step 7: 保存助手回答")
-        save_chat_message(
-            session_id=session_id,
-            role="assistant",
-            text=state["answer"],
-            rewritten_query="",
-            item_names=[]
-        )
-
-    # 更新用户消息（关联 rewrite_query 和 item_names）
+    # 助手回复由最终输出节点统一写入。
     logger.info(f"Step 7: 更新用户消息 (ID: {message_id})")
     save_chat_message(
         session_id=session_id,

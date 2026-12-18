@@ -170,7 +170,7 @@ def step_3_generate_response(state: QueryGraphState, prompt: str) -> QueryGraphS
     except Exception as e:
       logger.error(f"流式生成出错: {e}", exc_info=True)
       # 发生错误时，尝试推送到前端
-      push_to_session(session_id, SSEEvent.ERROR, {"error": str(e)})
+      raise
       
     state["answer"] = final_text
   else:
@@ -184,7 +184,7 @@ def step_3_generate_response(state: QueryGraphState, prompt: str) -> QueryGraphS
       logger.info(f"生成回答完成，长度: {len(content)}")
     except Exception as e:
       logger.error(f"生成回答出错: {e}", exc_info=True)
-      state["answer"] = "抱歉，生成回答时出现错误。"
+      raise
 
   return state
 
@@ -316,6 +316,9 @@ def node_answer_output(state: QueryGraphState) -> QueryGraphState:
   image_urls = _extract_images_from_docs(state.get("reranked_docs") or [])
 
   # 阶段四：把答案写入到mongodb的history中
+  state["image_urls"] = image_urls
+  if not (state.get("answer") or "").strip():
+    raise ValueError("模型返回空回答")
   if state.get("answer"):
     logger.info("---写入MongoDB历史记录---")
     step_4_write_history(state, image_urls=image_urls)

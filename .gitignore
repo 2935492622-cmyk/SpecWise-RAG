@@ -49,3 +49,6 @@ coverage.xml
 *.key
 credentials.json
 secrets.json
+
+# Local model weights
+/models/

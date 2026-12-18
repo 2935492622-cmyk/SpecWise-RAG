@@ -1,5 +1,8 @@
-from modelscope.hub.snapshot_download import snapshot_download
+if __package__:
+    from .download_reranker import download
+else:
+    from download_reranker import download
 
-# 下载模型到当前目录下的 models/bge-m3 文件夹
-model_dir = snapshot_download('BAAI/bge-m3', cache_dir='/home/ava/ai_models')
-print(f"模型已下载到: {model_dir}")
+
+if __name__ == "__main__":
+    download("BAAI/bge-m3", "BGE_M3_PATH")

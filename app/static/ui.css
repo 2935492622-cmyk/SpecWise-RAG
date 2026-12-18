@@ -1,0 +1,134 @@
+:root{--ink:#203831;--muted:#687b73;--green:#176653;--line:#dfe7e2;--tint:#e5f1eb;--paper:#f6f8f5;--width:824px}
+*{box-sizing:border-box}
+body{margin:0;display:flex;color:var(--ink);background:#fff;font:14px/1.65 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;height:100dvh}
+[hidden],#menu,#shade{display:none!important}
+button,input,textarea,a{font:inherit;color:inherit}
+button,a,.search,.tools,.row,.switch,header,.section,.eyebrow{display:flex;align-items:center;gap:9px}
+a,button{cursor:pointer;background:none;border:none;text-decoration:none;border-radius:10px;padding:8px 10px;transition:background .18s,color .18s,box-shadow .18s}
+a:hover,button:hover{background:#edf3ef}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:2px solid #399a7b;outline-offset:3px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.primary{background:var(--green);color:white;font-weight:550;justify-content:center;padding:11px 20px}
+.primary:hover:not(:disabled){background:#104d40}
+aside{width:248px;flex:none;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;padding:24px 17px 16px;gap:8px}
+#brand{font-weight:750;font-size:21px;letter-spacing:1px;gap:11px;padding:3px 7px;margin-bottom:25px}
+#brand:hover{background:none}
+.mark,.upload-icon{display:grid;place-items:center;color:white;background:var(--green);border-radius:11px;width:37px;height:37px;flex:none}
+.mark svg{width:24px;height:24px}
+.nav{padding:11px 15px;font-weight:520;gap:12px}
+.selected{color:var(--green);background:var(--tint)}
+.section{font-size:13px;color:var(--muted);border-top:1px solid var(--line);margin:12px 5px 2px;padding:20px 5px 0}
+.search{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;color:var(--muted);font-size:13px}
+.search svg{width:16px}
+.search input{outline:none;border:0;min-width:0;width:100%;background:none}
+.search:focus-within{border-color:var(--green)}
+nav{overflow:auto;margin:5px 0}
+nav button{width:100%;text-align:left}
+nav span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+nav svg{width:16px}
+.empty{font-size:13px;text-align:center;color:var(--muted);padding:22px 0}
+#help{margin-top:auto;color:var(--muted)}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{padding:0 32px;border-bottom:1px solid #edf0ed;min-height:68px;font-size:16px}
+header button,header a,#clear{font-size:13px;color:var(--muted)}
+#health{font-size:12px;color:#a35136;margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#health:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px #f8f2ee}
+#health.online{color:#43836b}
+#health.online:before{background:#389972;box-shadow:0 0 0 4px #ebf7f0}
+#workspace,#imports{flex:1;min-height:0;overflow:auto;padding:0 44px;display:flex;flex-direction:column}
+#home,#composer,#messages,#imports>*{width:min(100%,var(--width));margin-inline:auto}
+#home{margin-top:auto;padding-top:20px}
+#composer{margin-bottom:auto;padding-bottom:18px}
+.hero{background:url(hills.svg) right center / 57% auto no-repeat;padding:42px 0 44px}
+.eyebrow{font-size:13px;font-weight:550;color:var(--green);letter-spacing:1.4px;gap:12px}
+i{height:1px;width:25px;background:#80afa0}
+h1{font:700 clamp(31px,3vw,39px)/1.42 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:1px;margin:10px 0;color:#143d32}
+p{color:var(--muted);margin:0}
+#ask{border:1px solid #bdd3c8;box-shadow:0 7px 30px #1658420e,0 2px 4px #16584206;border-radius:21px;padding:19px 19px 14px;background:white}
+#ask:focus-within{border-color:#50987d;box-shadow:0 0 0 3px #e9f5ef,0 6px 20px #1658420b}
+textarea{width:100%;border:0;outline:none!important;resize:none;min-height:72px;max-height:23dvh;font-size:16px;display:block}
+::placeholder{color:#84928b}
+.tools{margin-top:10px;color:var(--muted);font-size:13px;gap:18px}
+.tools a{padding:6px 2px;gap:7px}
+.switch{cursor:pointer;margin-left:auto;gap:7px}
+.switch input{appearance:none;margin:0;border-radius:20px;width:29px;height:17px;background:#c7cec9;cursor:pointer;padding:3px}
+.switch input:checked{background:var(--green)}
+.switch input:before{content:"";display:block;width:11px;height:11px;background:#fff;border-radius:50%}
+.switch input:checked:before{transform:translateX(12px)}
+#send{width:40px;height:40px;border-radius:13px;padding:0}
+#send svg{stroke-width:2.2;width:22px;height:22px}
+.caption{font-size:13px;color:var(--muted);margin:28px 0 12px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+.cards button{position:relative;display:grid;text-align:left;padding:17px 19px;border:1px solid var(--line);gap:4px;border-radius:15px}
+.cards button:hover{border-color:#94bcaa;background:#f7fbf8}
+.cards svg:first-child,.doc{color:#206d56;background:#e8f3eb;width:34px;height:34px;padding:7px;border-radius:10px;margin-bottom:6px}
+.cards button:nth-child(2) svg:first-child{background:#fbefe1;color:#aa6d30}
+.cards button:nth-child(3) svg:first-child{background:#e9eff9;color:#516f9e}
+.cards svg:last-child{position:absolute;right:14px;top:18px;width:16px;color:#83958d}
+small{font-size:13px;color:var(--muted)}
+footer{text-align:center;color:#7a8781;font-size:12px;padding:12px 0 19px}
+#workspace.active{overflow:hidden}
+.active #composer{margin-bottom:0;padding:12px 0 0}
+.active textarea{min-height:42px}
+#messages{overflow:auto;flex:1;padding:24px 4px;scrollbar-width:thin}
+.user,.answer{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.user{background:var(--tint);margin:10px 0 22px auto;padding:12px 18px;border-radius:18px 18px 4px 18px;width:fit-content;max-width:85%}
+.bot{margin-bottom:30px}
+.bot b,.row{display:flex;align-items:center;gap:9px}
+.bot b{color:var(--green)}
+.answer{line-height:1.9;margin:10px 0}
+.answer img{max-width:100%;max-height:300px;display:block;border-radius:10px;margin:10px 0}
+.bot button{padding:4px 7px;color:var(--muted);font-size:12px}
+.bot svg{width:16px}
+details{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+summary{cursor:pointer}
+.error,.failed{color:#ab4634}
+dialog{border:none;border-radius:18px;padding:29px;max-width:min(90vw,460px);color:var(--ink)}
+dialog::backdrop,#shade{background:#102b2259}
+dialog p{margin:14px 0}
+#dismiss{float:right}
+#imports{display:block;padding-bottom:48px}
+#drop{border:1.5px dashed #88b6a4;border-radius:18px;text-align:center;background:#f7fbf8;padding:33px 14px}
+#drop.over{background:var(--tint);border-color:var(--green)}
+.upload-icon{margin:0 auto 12px;width:48px;height:48px;background:var(--tint);color:var(--green);border-radius:15px}
+.upload-icon svg{width:25px;height:25px}
+h2{font-size:18px;margin:4px 0}
+#pick{margin:20px auto 0}
+.notice{font-size:12px;padding:14px 0 26px}
+.row{justify-content:space-between}
+#tasks{padding-top:10px}
+#tasks .empty{background:var(--paper);border-radius:12px;padding:30px}
+.task{border-top:1px solid var(--line);padding:15px 1px}
+.task summary{display:flex;align-items:center;gap:12px}
+.task strong{font-size:14px;font-weight:550;color:var(--ink);display:block}
+.task span{margin-left:auto;flex:none}
+.task p{margin:8px 0 0 46px}
+.task svg{flex:none}
+.completed,.processing{color:var(--green)}
+@media(max-width:1080px){aside{width:218px}#workspace,#imports{padding-inline:28px}.hero{background-size:48% auto}.cards button{padding:14px}}
+@media(max-width:870px){
+ aside{position:fixed;inset:0 auto 0 0;z-index:5;display:none;width:min(285px,85vw)}
+ .open aside,#menu,.open #shade{display:flex!important}
+ #shade{position:fixed;inset:0;z-index:4;border-radius:0}
+ header{min-height:57px;padding:0 14px;gap:5px}
+}
+@media(max-width:650px){
+ #workspace,#imports{padding-inline:17px}
+ #home{padding-top:0}
+ .hero{padding:30px 0 21px;background-size:175px auto;background-position:right -21px top 6px}
+ .eyebrow{font-size:11px;letter-spacing:0;gap:5px}
+ h1{font-size:26px;margin:14px 0 7px}
+ p,small{font-size:12px}
+ .cards{grid-template-columns:1fr;gap:8px}
+ .cards button{display:flex;padding:12px;gap:10px}
+ .cards svg:first-child{margin:0;width:28px;height:28px;padding:5px}
+ .cards svg:last-child{position:static;margin-left:auto}
+ #ask{padding:13px}textarea{min-height:60px}
+ .caption{margin:19px 0 9px}
+ .tools{gap:12px;font-size:12px}
+ footer{font-size:11px;padding:9px 0}
+ #clear{font-size:12px}
+ #drop{padding:24px 8px}
+}
+@media(max-width:380px){.hero{background-size:130px auto}.cards small{font-size:11px}.cards button{gap:6px;padding:10px 7px}}

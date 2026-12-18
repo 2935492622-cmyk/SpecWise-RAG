@@ -20,6 +20,7 @@ class QueryGraphState(TypedDict):
     reranked_docs: list  # 重排序后的最终 Top-K 文档
 
     # 生成过程中的数据
+    image_urls: list[str]
     prompt: str  # 组装好的 Prompt
     answer: str  # 最终生成的答案
 

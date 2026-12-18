@@ -166,6 +166,8 @@ def update_task_status(task_id: str, status_name: str, push_queue: bool = False)
     - task_id: 任务ID
     - status_name: 状态名称（字符串）
     """
+    if status_name in (TASK_STATUS_COMPLETED, TASK_STATUS_FAILED):
+        _tasks_running_list.pop(task_id, None)
     _tasks_status[task_id] = status_name
     if push_queue:
         task_push_queue(task_id)

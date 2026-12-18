@@ -52,10 +52,9 @@ def node_import_milvus(state: Dict[str, Any]) -> Dict[str, Any]:
         chunks_json_data, vector_dimension = step_1_check_input(state)
         # 步骤2：Milvus客户端连接+集合准备（自动建表）
         client = step_2_prepare_collection(vector_dimension)
-        # 步骤3：幂等性处理 - 清理同item_name旧数据
-        step_3_clean_old_data(client, chunks_json_data)
-        # 步骤4：批量插入数据+主键chunk_id回填
+        # 写入并核对所有新主键后再清理旧版本，避免插入失败时丢失已有知识。
         updated_chunks = step_4_insert_data(client, chunks_json_data)
+        step_3_clean_old_data(client, updated_chunks)
         # 步骤5：更新全局状态，将回填后的切片回传下游
         state["chunks"] = updated_chunks
 
@@ -232,10 +231,11 @@ def step_3_clean_old_data(client, chunks_json_data: List[Dict[str, Any]]):
 
     # 遍历item_name，逐个清理旧数据
     for i_name in item_names:
-        _clear_chunks_by_item_name(client, CHUNKS_COLLECTION_NAME, i_name)
+        keep = [int(row["chunk_id"]) for row in chunks_json_data if row["item_name"].strip() == i_name]
+        _clear_chunks_by_item_name(client, CHUNKS_COLLECTION_NAME, i_name, keep)
 
 
-def _clear_chunks_by_item_name(client, collection_name: str, item_name: str):
+def _clear_chunks_by_item_name(client, collection_name: str, item_name: str, keep: list[int]):
     """
     内部核心函数：根据item_name删除Milvus中的旧切片数据
     参数：
@@ -262,7 +262,7 @@ def _clear_chunks_by_item_name(client, collection_name: str, item_name: str):
 
         # 1. 商品名称安全转义，避免filter表达式报错
         safe_item_name = escape_milvus_string(i_name)
-        filter_expr = f'item_name == "{safe_item_name}"'
+        filter_expr = f'item_name == "{safe_item_name}" and chunk_id not in {keep}'
         logger.info(f"Milvus幂等性清理：开始删除集合{collection_name}中item_name={i_name}的旧数据")
 
         # 2. 执行删除操作
@@ -309,13 +309,13 @@ def step_4_insert_data(client, chunks_json_data: List[Dict[str, Any]]) -> List[D
 
     # 3. 主键回填：将Milvus生成的chunk_id回填到原始切片
     inserted_ids = insert_result.get('ids', [])
-    if inserted_ids and len(inserted_ids) == len(chunks_json_data):
+    if inserted_ids and len(inserted_ids) == len(chunks_json_data) == insert_count:
         logger.info(f"Milvus主键回填：开始将{len(inserted_ids)}个自增chunk_id回填到切片")
         for idx, item in enumerate(chunks_json_data):
             item['chunk_id'] = str(inserted_ids[idx])
         logger.info("Milvus主键回填完成：所有切片已绑定chunk_id")
     else:
-        logger.warning(f"Milvus主键回填失败：生成ID数量({len(inserted_ids)})与切片数量({len(chunks_json_data)})不一致")
+        raise RuntimeError(f"Milvus主键回填失败：生成ID数量({len(inserted_ids)})与切片数量({len(chunks_json_data)})不一致")
 
     return chunks_json_data
 

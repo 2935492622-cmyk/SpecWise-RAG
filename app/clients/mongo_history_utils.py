@@ -36,7 +36,7 @@ class HistoryMongoTool:
             self.db_name = os.getenv("MONGO_DB_NAME")
 
             # 创建MongoDB客户端实例，建立与数据库的连接
-            self.client = MongoClient(self.mongo_url)
+            self.client = MongoClient(self.mongo_url, serverSelectionTimeoutMS=5000)
             # 获取指定名称的数据库对象
             self.db = self.client[self.db_name]
             # 获取对话记录的集合（相当于关系型数据库的表），集合名：chat_message
@@ -59,14 +59,6 @@ class HistoryMongoTool:
 # 定义全局变量：存储HistoryMongoTool的单例实例
 # 作用：避免多次创建HistoryMongoTool实例，从而避免重复建立MongoDB连接
 _history_mongo_tool = None
-# 模块加载时尝试初始化单例实例，实现预加载
-# 目的：将数据库连接的初始化提前到模块加载阶段，避免第一次调用接口时才建立连接（提升首次响应速度）
-try:
-    _history_mongo_tool = HistoryMongoTool()
-except Exception as e:
-    # 初始化失败时仅记录警告日志，不抛出异常
-    # 原因：模块加载阶段的异常可能导致整个程序启动失败，此处保留懒加载兜底（get_history_mongo_tool会再次尝试创建）
-    logging.warning(f"Could not initialize HistoryMongoTool on module load: {e}")
 
 def get_history_mongo_tool() -> HistoryMongoTool:
     """
@@ -204,15 +196,9 @@ def get_recent_messages(session_id: str, limit: int = 10) -> List[Dict[str, Any]
         # 构造查询条件：仅查询指定session_id的记录
         query = {"session_id": session_id}
 
-        # 执行查询：按时间戳升序排序，限制返回条数
-        # find(query)：获取符合条件的游标（惰性加载，不立即查询）
-        # sort("ts", ASCENDING)：按ts字段升序（从旧到新），适配LLM上下文顺序
-        # limit(limit)：限制返回的最大条数
-        cursor = mongo_tool.chat_message.find(query).sort("ts", ASCENDING).limit(limit)
-        # 将游标转为列表，触发实际数据库查询，获取所有符合条件的文档
-        messages = list(cursor)
-        # 返回查询结果列表
-        return messages
+        # 先取最新的 N 条，再按对话顺序返回。
+        cursor = mongo_tool.chat_message.find(query).sort("ts", -1).limit(limit)
+        return list(reversed(list(cursor)))
     except Exception as e:
         # 捕获查询异常，记录错误日志
         logging.error(f"Error getting recent messages: {e}")

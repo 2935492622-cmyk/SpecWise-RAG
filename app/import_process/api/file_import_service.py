@@ -1,9 +1,12 @@
 import os
 import shutil
+from pathlib import Path
+from threading import Lock
 import uuid
 from typing import List, Dict, Any
 from datetime import datetime
 import uvicorn
+from fastapi.staticfiles import StaticFiles
 # 第三方库
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,7 +20,7 @@ from app.utils.task_utils import (
     get_done_task_list,
     get_running_task_list,
     update_task_status,
-    get_task_status,
+    get_task_status, set_task_result, get_task_result,
 )
 from app.import_process.agent.state import get_default_state
 from app.import_process.agent.main_graph import kb_import_app  # LangGraph全流程编译实例
@@ -31,6 +34,7 @@ app = FastAPI(
 )
 
 # 跨域中间件配置：解决前端调用后端接口的跨域限制
+app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "app/static"), name="static")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # 允许所有前端域名访问（生产环境建议指定具体域名）
@@ -68,7 +72,21 @@ async def get_import_page():
 # 后台任务：LangGraph全流程执行
 # 独立于主请求线程，由BackgroundTasks触发，避免阻塞接口响应
 # --------------------------
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+# 同一进程内串行执行导入，避免同一商品的替换操作交错。
+_import_lock = Lock()
+
+
 def run_graph_task(task_id: str, local_dir: str, local_file_path: str):
+    with _import_lock:
+        _run_import(task_id, local_dir, local_file_path)
+
+
+def _run_import(task_id: str, local_dir: str, local_file_path: str):
     """
     LangGraph全流程执行后台任务
     核心流程：初始化状态 → 流式执行图节点 → 实时更新任务状态 → 异常捕获
@@ -104,6 +122,8 @@ def run_graph_task(task_id: str, local_dir: str, local_file_path: str):
 
     except Exception as e:
         # 5. 捕获全流程异常，更新任务全局状态为：失败，并记录错误日志（含堆栈）
+        stage = "、".join(get_running_task_list(task_id)) or "文档处理"
+        set_task_result(task_id, "error", f"{stage}失败，请按任务 ID 查看服务日志")
         update_task_status(task_id, "failed")
         logger.error(f"[{task_id}] LangGraph全流程执行失败，异常信息：{str(e)}", exc_info=True)
 
@@ -114,7 +134,7 @@ def run_graph_task(task_id: str, local_dir: str, local_file_path: str):
 # 访问地址：http://localhost:8000/upload （POST请求，form-data格式传参）
 # --------------------------
 @app.post("/upload", summary="文件上传接口", description="支持多文件批量上传，自动触发知识库导入全流程")
-async def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile] = File(...)):
+def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile] = File(...)):
     """
     文件上传核心接口
     1. 接收前端上传的多文件（PDF/MD为主）
@@ -130,6 +150,15 @@ async def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile
     # 1. 构建本地存储根目录：项目根目录/output/YYYYMMDD（按日期分层，方便管理）
     date_based_root_dir = os.path.join(PROJECT_ROOT / "output", datetime.now().strftime("%Y%m%d"))
     # 初始化任务ID列表，用于返回给前端（一个文件对应一个TaskID）
+    for file in files:
+        name = file.filename or ""
+        if ("/" in name or "\\" in name or ":" in name or "\x00" in name
+                or Path(name).suffix.lower() not in {".pdf", ".md"}
+                or not Path(name).stem.strip(" .") or len(name.encode()) > 220):
+            raise HTTPException(400, "请上传文件名有效的 PDF 或 Markdown 文件")
+        if file.size == 0:
+            raise HTTPException(400, "文件不能为空")
+
     task_ids = []
 
     # 2. 遍历处理每个上传的文件（多文件批量处理，各自独立生成TaskID）
@@ -137,6 +166,7 @@ async def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile
         # 生成全局唯一TaskID（UUID4），作为单个文件的全流程标识
         task_id = str(uuid.uuid4())
         task_ids.append(task_id)
+        update_task_status(task_id, "pending")
         logger.info(f"[{task_id}] 开始处理上传文件，文件名：{file.filename}，文件类型：{file.content_type}")
 
         # 3. 标记「文件上传」阶段为「运行中」，前端轮询可查
@@ -157,7 +187,7 @@ async def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile
         # 从环境变量获取MinIO的PDF存储目录配置
         minio_pdf_base_dir = os.getenv("MINIO_PDF_DIR", "pdf_files")  # 缺省值：pdf_files
         # 构建MinIO中的文件对象名：配置目录/YYYYMMDD/文件名（按日期分层，和本地一致）
-        minio_object_name = f"{minio_pdf_base_dir}/{datetime.now().strftime('%Y%m%d')}/{file.filename}"
+        minio_object_name = f"{minio_pdf_base_dir}/{datetime.now().strftime('%Y%m%d')}/{task_id}/{file.filename}"
         try:
             # 获取MinIO客户端实例
             minio_client = get_minio_client()
@@ -212,8 +242,11 @@ async def get_task_progress(task_id: str):
     :return: 包含任务全局状态、已完成节点、运行中节点的JSON响应
     """
     # 构造任务状态返回体
+    if not get_task_status(task_id):
+        raise HTTPException(404, "任务不存在或服务已重启")
     task_status_info: Dict[str, Any] = {
         "code": 200,
+        "error": get_task_result(task_id, "error"),
         "task_id": task_id,
         "status": get_task_status(task_id),  # 任务全局状态：pending/processing/completed/failed
         "done_list": get_done_task_list(task_id),  # 已完成的节点/阶段列表

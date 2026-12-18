@@ -1,14 +1,18 @@
 from pathlib import Path
 import uuid
 import uvicorn
+from fastapi.staticfiles import StaticFiles
+from app.utils.path_util import PROJECT_ROOT
 from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from starlette.middleware.cors import CORSMiddleware
 
-from app.utils.task_utils import *
-from app.utils.sse_utils import create_sse_queue, SSEEvent, sse_generator
-from app.clients.mongo_history_utils import *
+from app.utils.task_utils import (clear_task, get_done_task_list, get_task_status,
+    update_task_status, TASK_STATUS_PROCESSING, TASK_STATUS_COMPLETED, TASK_STATUS_FAILED)
+from app.core.logger import logger
+from app.utils.sse_utils import create_sse_queue, get_sse_queue, push_to_session, SSEEvent, sse_generator
+from app.clients.mongo_history_utils import get_recent_messages, clear_history
 from app.query_process.agent.main_graph import query_app
 
 # 后续导入启动图对象
@@ -18,6 +22,7 @@ from app.query_process.agent.main_graph import query_app
 # 定义fastapi对象
 app = FastAPI(title="query service",description="掌柜智库查询服务！")
 # 跨域问题解决
+app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "app/static"), name="static")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -40,8 +45,9 @@ async def chat():
 # 定义接口接收的数据结构
 class QueryRequest(BaseModel):
     """查询请求数据结构"""
-    query: str = Field(..., description="查询内容")  # ...必须填写
-    session_id: str = Field(None, description="会话ID")
+    model_config = ConfigDict(str_strip_whitespace=True)
+    query: str = Field(..., min_length=1, description="查询内容")  # ...必须填写
+    session_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_-]{1,128}$", description="会话ID")
     is_stream: bool = Field(False, description="是否流式返回")
 
 
@@ -57,24 +63,27 @@ async def health():
 
 # 定义查询接口
 def run_query_graph(session_id: str, user_query: str, is_stream: bool = True):
-    print(f"开始流程图处理...{session_id} {user_query} {is_stream}")
-
-    default_state = {"original_query": user_query, "session_id": session_id, "is_stream": is_stream}
     try:
-        # 后期运行
-        query_app.invoke(default_state)
-        # 整体任务就更新完了！ 接下来就是数据的更新了！
+        result = query_app.invoke({"original_query": user_query, "session_id": session_id, "is_stream": is_stream})
+        if not (result.get("answer") or "").strip():
+            raise ValueError("未生成回答")
         update_task_status(session_id, TASK_STATUS_COMPLETED, is_stream)
-    except Exception as e:
-        print(f"流程执行异常: {e}")
+        return result
+    except Exception as exc:
+        logger.exception("问答失败，session_id={}", session_id)
         update_task_status(session_id, TASK_STATUS_FAILED, is_stream)
+        message = "问答失败，请检查模型和数据库连接后重试"
         if is_stream:
-            push_to_session(session_id, SSEEvent.ERROR, {"error": str(e)})
-
+            push_to_session(session_id, SSEEvent.ERROR, {"error": message})
+        else:
+            raise HTTPException(502, message) from exc
+    finally:
+        if is_stream:
+            push_to_session(session_id, SSEEvent.CLOSE, {})
 
 
 @app.post("/query")
-async def query(background_tasks: BackgroundTasks, request: QueryRequest):
+def query(background_tasks: BackgroundTasks, request: QueryRequest):
     """
     1 解析参数
     2 更新任务状态
@@ -87,8 +96,10 @@ async def query(background_tasks: BackgroundTasks, request: QueryRequest):
     user_query = request.query
     session_id = request.session_id if request.session_id else str(uuid.uuid4())
 
-    # 处理是不是流式返回结果
     is_stream = request.is_stream
+    if get_task_status(session_id) == TASK_STATUS_PROCESSING:
+        raise HTTPException(409, "当前会话正在处理上一条问题")
+    clear_task(session_id)
     if is_stream:
         # 创建一个字典 存储对一个session_id : queue 结果队列
         create_sse_queue(session_id)
@@ -110,20 +121,21 @@ async def query(background_tasks: BackgroundTasks, request: QueryRequest):
         }
     else:
         # 同步运行
-        run_query_graph(session_id, user_query, is_stream)
-        answer = get_task_result(session_id,"answer","")
+        result = run_query_graph(session_id, user_query, is_stream)
         return {
             "message":"处理完成！",
             "session_id":session_id,
-            "answer":answer,
-            "done_list":[]
+            "answer": result["answer"],
+            "image_urls": result.get("image_urls", []),
+            "done_list": get_done_task_list(session_id)
         }
 
 
 
 @app.get("/stream/{session_id}")
 async def stream(session_id: str, request: Request):
-    print("调用流式/stream...")
+    if get_sse_queue(session_id) is None:
+        raise HTTPException(404, "会话流不存在或已结束")
     """
     sse 实时返回结果
     """
@@ -139,7 +151,7 @@ async def stream(session_id: str, request: Request):
 
 
 @app.get("/history/{session_id}")
-async def history(session_id: str, limit: int = 50):
+def history(session_id: str, limit: int = 50):
     """
     查询当前会话历史记录
     """
@@ -154,15 +166,16 @@ async def history(session_id: str, limit: int = 50):
                 "text": r.get("text", ""),
                 "rewritten_query": r.get("rewritten_query", ""),
                 "item_names": r.get("item_names", []),
+                "image_urls": r.get("image_urls") or [],
                 "ts": r.get("ts")
             })
         return {"session_id": session_id, "items": items}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"history error: {e}")
+        raise HTTPException(status_code=500, detail="读取历史记录失败")
 
 
 @app.delete("/history/{session_id}")
-async def clear_chat_history(session_id: str):
+def clear_chat_history(session_id: str):
     count = clear_history(session_id)
     return {"message": "History cleared", "deleted_count": count}
 

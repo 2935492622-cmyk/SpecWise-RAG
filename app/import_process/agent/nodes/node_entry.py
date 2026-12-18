@@ -33,11 +33,11 @@ def node_entry(state: ImportGraphState) -> ImportGraphState:
         return state
 
     # 2. 根据文件后缀判断类型，设置对应解析开关
-    if document_path.endswith(".pdf"):
+    if document_path.lower().endswith(".pdf"):
         logger.info(f"【{func_name}】文件类型校验通过：{document_path} → PDF格式，开启PDF解析流程")
         state["is_pdf_read_enabled"] = True
         state["pdf_path"] = document_path
-    elif document_path.endswith(".md"):
+    elif document_path.lower().endswith(".md"):
         logger.info(f"【{func_name}】文件类型校验通过：{document_path} → MD格式，开启MD解析流程")
         state["is_md_read_enabled"] = True
         state["md_path"] = document_path

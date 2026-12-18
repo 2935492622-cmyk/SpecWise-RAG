@@ -57,8 +57,8 @@ def node_bge_embedding(state: ImportGraphState) -> ImportGraphState:
         logger.info(f"--- BGE-M3 向量化处理完成，共处理 {len(output_data)} 条文本切片 ---")
         add_done_task(state.get("task_id", ""), current_node)
     except Exception as e:
-        # 捕获节点所有异常，记录错误堆栈，不中断整体流程
         logger.error(f"BGE-M3向量化节点执行失败：{str(e)}", exc_info=True)
+        raise
 
     # 返回更新后的状态对象，传递至下游节点
     return state
@@ -176,14 +176,7 @@ def step_3_generate_embeddings(texts_to_embed: List[Dict[str, Any]], bge_m3_ef: 
             logger.info(f"第{start_idx}-{end_idx}条切片：双向量生成成功")
 
         except Exception as e:
-            # 捕获单批次所有异常，记录错误堆栈，不终止整体批量处理
-            logger.error(
-                f"第{start_idx}-{end_idx}条切片：向量生成失败，保留原数据 | 错误原因：{str(e)}",
-                exc_info=True
-            )
-            # 异常批次保留原切片数据，保证数据完整性，后续可人工排查
-            output_data.extend(batch_texts)
-            continue
+            raise RuntimeError(f"切片 {start_idx}-{end_idx} 向量生成失败") from e
 
     return output_data
 
