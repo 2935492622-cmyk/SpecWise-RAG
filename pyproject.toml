@@ -1,7 +1,7 @@
 [project]
-name = "zhanggui-zhiku"
+name = "zhixing-rag"
 version = "0.1.0"
-description = "Add your description here"
+description = "知型 · 面向产品手册的多型号 RAG 问答系统"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.135.1",

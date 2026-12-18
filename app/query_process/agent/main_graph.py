@@ -58,12 +58,12 @@ builder.add_conditional_edges(
     route_after_item_confirm
 )
 
-# 2. 并发执行四路搜索
+# 2. 并发执行三路搜索
 builder.add_edge("node_multi_search", "node_search_embedding")
 builder.add_edge("node_multi_search", "node_search_embedding_hyde")
 builder.add_edge("node_multi_search", "node_web_search_mcp")
 
-# 3. 四路搜索 -> 结果合并
+# 3. 三路搜索 -> 结果合并
 builder.add_edge("node_search_embedding", "node_join")
 builder.add_edge("node_search_embedding_hyde", "node_join")
 builder.add_edge("node_web_search_mcp", "node_join")

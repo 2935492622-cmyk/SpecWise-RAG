@@ -29,8 +29,8 @@ from app.core.logger import logger  # 项目统一日志工具
 # 初始化FastAPI应用实例
 # 标题和描述会在Swagger文档(http://ip:port/docs)中展示
 app = FastAPI(
-    title="File Import Service",
-    description="Web service for uploading files to Knowledge Base (PDF/MD → 解析 → 切分 → 向量化 → Milvus/KG入库)"
+    title="知型 · 文档导入",
+    description="上传 PDF 或 Markdown 手册，解析、切分并向量化后写入 Milvus。"
 )
 
 # 跨域中间件配置：解决前端调用后端接口的跨域限制

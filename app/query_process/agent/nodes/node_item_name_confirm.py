@@ -210,7 +210,7 @@ def step_5_align_item_names(query_results: List[Dict]) -> Dict:
 
         # 规则 C: 无高置信度，取中置信度候选
         if len(mid) > 0:
-            current_options = [m.get("item_name") for m in mid[:5]]
+            current_options = list(dict.fromkeys(m["item_name"] for m in mid))[:5]
             options.extend(current_options)
             logger.info(f"Step 5: 规则C命中 (Mid Confidence) -> 添加候选: {current_options}")
             continue
@@ -218,8 +218,8 @@ def step_5_align_item_names(query_results: List[Dict]) -> Dict:
         logger.info(f"Step 5: 规则D命中 (Low Confidence) -> 无匹配")
 
     result = {
-        "confirmed_item_names": list(set(confirmed_item_names)),
-        "options": list(set(options))
+        "confirmed_item_names": list(dict.fromkeys(confirmed_item_names)),
+        "options": list(dict.fromkeys(options))
     }
     logger.info(f"Step 5: 对齐结果: {result}")
     return result

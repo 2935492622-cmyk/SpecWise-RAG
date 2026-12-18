@@ -68,7 +68,7 @@ document.querySelectorAll('[data-prompt]').forEach(btn=>{
 });
 function scrollEnd(){messages.scrollTop=messages.scrollHeight}
 function bot(){
-  const box=element('article','bot'),title=element('b','','掌柜智库');
+  const box=element('article','bot'),title=element('b','','知型');
   title.insertAdjacentHTML('afterbegin',icon('book'));
   const progress=element('details',''), summary=element('summary','','正在处理…'), steps=element('div','');
   progress.append(summary,steps);

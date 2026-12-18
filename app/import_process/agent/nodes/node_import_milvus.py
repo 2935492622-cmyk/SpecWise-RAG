@@ -18,7 +18,7 @@ CHUNKS_COLLECTION_NAME = milvus_config.chunks_collection
 # Milvus切片数据入库核心节点
 # 核心能力：将上游向量化后的文本切片批量存入Milvus，实现幂等性写入
 # 核心设计：
-#   1. 幂等性：插入前删除同item_name旧数据，避免重复存储
+#   1. 版本替换：核对新切片主键后清理同名商品的旧切片
 #   2. 自动建表：集合不存在时自动创建Schema和向量索引，无需手动初始化
 #   3. 数据校验：前置校验切片有效性、向量字段完整性，避免脏数据入库
 #   4. 主键回填：将Milvus自增的chunk_id回填到切片，供下游业务使用
@@ -30,8 +30,8 @@ def node_import_milvus(state: Dict[str, Any]) -> Dict[str, Any]:
     执行流程（串行执行，一步一校验，保证数据一致性）：
         1. 输入校验：验证切片有效性、向量字段完整性，提取向量维度
         2. 环境准备：连接Milvus，集合不存在则自动创建Schema+索引
-        3. 幂等清理：删除同item_name旧数据，避免重复存储
-        4. 批量插入：预处理数据后批量入库，回填Milvus自增chunk_id
+        3. 批量插入：校验写入数量并回填新切片主键
+        4. 清理旧版：按商品名删除本次写入以外的切片
         5. 状态更新：将回填了chunk_id的切片更新回全局状态，供下游使用
     参数：
         state: Dict[str, Any] - 流程全局状态对象，包含chunks、task_id等数据

@@ -17,7 +17,7 @@ class ServiceTests(unittest.TestCase):
     def test_pages(self):
         for client, page in [(self.ingest, "import"), (self.chat, "chat")]:
             self.assertTrue(client.get("/health").json()["ok"])
-            self.assertIn("掌柜智库", client.get(f"/{page}.html").text)
+            self.assertIn("知型", client.get(f"/{page}.html").text)
             for asset in ["ui.css", "hills.svg", "ui.js", f"{page}.js"]:
                 self.assertEqual(client.get("/static/" + asset).status_code, 200)
 

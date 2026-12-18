@@ -29,7 +29,7 @@ function pageURL(port, path) {
 }
 const chatURL=pageURL(8001,'/chat.html'), importURL=pageURL(8000,'/import.html');
 const onChat=document.body.dataset.page==='chat';
-$('brand').innerHTML='<span class="mark">'+icon('book')+'</span>掌柜智库';
+$('brand').innerHTML='<span class="mark">'+icon('book')+'</span>知型';
 $('brand').href=chatURL;
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
 document.querySelectorAll('[data-chat]').forEach(el=>el.href=chatURL);

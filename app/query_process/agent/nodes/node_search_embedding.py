@@ -80,7 +80,7 @@ def node_search_embedding(state):
         client=client,
         collection_name=collection_name,  # 检索的目标集合名（文本片段向量集合）
         reqs=reqs,  # 构造好的混合搜索请求对象（稠密+稀疏）
-        ranker_weights=(0.8, 0.2),  # 稠/稀疏向量评分权重配比，各占50%（提升关键词精确匹配）
+        ranker_weights=(0.8, 0.2),  # 稠/稀疏向量评分权重配比，稠密向量占 80%
         norm_score=True,  # 开启评分归一化，将距离值转为0-1区间的相似度评分
         limit=5,  # 最终返回的TOP5相似度最高结果
         output_fields=["chunk_id", "content", "item_name"]  # 指定返回的业务字段

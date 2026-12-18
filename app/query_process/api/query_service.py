@@ -20,7 +20,7 @@ from app.query_process.agent.main_graph import query_app
 
 
 # 定义fastapi对象
-app = FastAPI(title="query service",description="掌柜智库查询服务！")
+app = FastAPI(title="知型 · 知识问答", description="按产品型号检索手册，支持流式回答和会话历史查询。")
 # 跨域问题解决
 app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "app/static"), name="static")
 app.add_middleware(
